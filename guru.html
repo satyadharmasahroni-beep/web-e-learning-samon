@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>E-Learning - Ruang Guru</title>
+    <style>
+        :root {
+            --primary-color: #059669;
+            --primary-hover: #047857;
+            --bg-gradient: linear-gradient(135deg, #10b981 0%, #059669 100%);
+            --text-main: #1f2937;
+        }
+        body { font-family: 'Inter', sans-serif; background: var(--bg-gradient); display: flex; flex-direction: column; align-items: center; min-height: 100vh; margin: 0; padding: 20px; box-sizing: border-box; }
+        .container { background: white; padding: 30px; border-radius: 16px; box-shadow: 0 10px 25px rgba(0,0,0,0.2); width: 100%; max-width: 450px; margin-bottom: 30px; }
+        h2 { color: var(--primary-color); margin-top: 0; text-align: center; }
+        .form-group { margin-bottom: 20px; }
+        label { display: block; margin-bottom: 8px; font-weight: 600; color: var(--text-main); }
+        input[type="text"], select { width: 100%; padding: 12px; border: 2px solid #e5e7eb; border-radius: 10px; box-sizing: border-box; }
+        input[type="file"] { width: 100%; padding: 15px; border: 2px dashed var(--primary-color); border-radius: 10px; background: #f8fafc; cursor: pointer; box-sizing: border-box; }
+        button { width: 100%; padding: 14px; background: var(--primary-color); color: white; border: none; border-radius: 10px; font-weight: 700; font-size: 1rem; cursor: pointer; transition: all 0.2s; }
+        button:hover:not(:disabled) { background: var(--primary-hover); }
+        button:disabled { background: #9ca3af; cursor: not-allowed; }
+
+        /* Style Tambahan untuk Tabel Jawaban Siswa */
+        .container-tabel { background: white; padding: 30px; border-radius: 16px; box-shadow: 0 10px 25px rgba(0,0,0,0.2); width: 100%; max-width: 800px; box-sizing: border-box; }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 0.95rem; }
+        th, td { border: 1px solid #e5e7eb; padding: 12px; text-align: left; }
+        th { background-color: #f3f4f6; color: var(--text-main); font-weight: 600; }
+        .btn-unduh { padding: 6px 12px; background-color: #3b82f6; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 0.85rem; font-weight: bold; }
+        .btn-unduh:hover { background-color: #2563eb; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>📋 Ruang Pembuatan Tugas (Guru)</h2>
+    <hr style="border: 1px solid #e5e7eb; margin-bottom: 20px;">
+
+    <div class="form-group">
+        <label for="judul-tugas">Judul / Nama Tugas</label>
+        <input type="text" id="judul-tugas" placeholder="Contoh: Tugas 1 Aljabar Linear">
+    </div>
+
+    <div class="form-group">
+        <label for="mapel-tugas">Mata Pelajaran</label>
+        <select id="mapel-tugas">
+            <option value="Matematika">Matematika</option>
+            <option value="Informatika">Informatika</option>
+            <option value="Basis Data">Basis Data</option>
+            <option value="Bahasa Inggris">Bahasa Inggris</option>
+        </select>
+    </div>
+
+    <div class="form-group">
+        <label for="file-soal">Unggah PDF Soal/Tugas</label>
+        <input type="file" id="file-soal" accept=".pdf, application/pdf">
+    </div>
+
+    <button type="button" id="btn-publish" onclick="publishTugas()">Sebarkan Tugas ke Siswa 🚀</button>
+</div>
+
+<div class="container-tabel">
+    <h3 style="color: var(--primary-color); margin-top: 0;">📥 Daftar Pengumpulan Jawaban Siswa</h3>
+    <hr style="border: 1px solid #e5e7eb; margin-bottom: 15px;">
+    <div style="overflow-x: auto;">
+        <table>
+            <thead>
+                <tr>
+                    <th>Nama Siswa</th>
+                    <th>Email</th>
+                    <th>Judul Tugas</th>
+                    <th>Waktu Kumpul</th>
+                    <th>Aksi</th>
+                </tr>
+            </thead>
+            <tbody id="tabel-jawaban-body">
+                <tr>
+                    <td colspan="5" style="text-align: center; color: #9ca3af;">Memuat data jawaban... ⏳</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-storage.js"></script>
+
+<script>
+    const firebaseConfig = {
+        apiKey: "AlzaSyBhMZjfsgB7HMrtxjU4ei_c3rBOKGHgKM8",
+        authDomain: "itulah-92c9e.firebaseapp.com",
+        databaseURL: "https://itulah-92c9e-default-rtdb.asia-southeast1.firebasedatabase.app",
+        projectId: "itulah-92c9e",
+        storageBucket: "itulah-92c9e.firebasestorage.app",
+        messagingSenderId: "366031471993",
+        appId: "1:366031471993:web:5da6e29ddc7ceeb670dba8",
+        measurementId: "G-61YZZV4CZT"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const database = firebase.database();
+    const storage = firebase.storage();
+
+    const guruAktif = JSON.parse(localStorage.getItem('guruAktif'));
+    if (!guruAktif) {
+        alert("Akses ditolak! Anda harus login sebagai Guru.");
+        window.location.href = 'index.html';
+    }
+
+    async function publishTugas() {
+        const judul = document.getElementById('judul-tugas').value.trim();
+        const mapel = document.getElementById('mapel-tugas').value;
+        const fileInput = document.getElementById('file-soal');
+        const file = fileInput.files[0];
+        const btn = document.getElementById('btn-publish');
+
+        if (judul === "" || !file) {
+            alert("Mohon lengkapi judul dan file PDF soal!"); return;
+        }
+        if (file.type !== "application/pdf") {
+            alert("Gagal: File harus berformat PDF!"); return;
+        }
+
+        if (btn) { btn.innerHTML = "Mengunggah Soal... ⏳"; btn.disabled = true; }
+
+        const reader = new FileReader();
+        reader.readAsDataURL(file);
+        
+        reader.onload = async function (e) {
+            const base64PDF = e.target.result;
+            const idTugas = 'tugas_' + new Date().getTime();
+
+            try {
+                await database.ref('tugas_guru/' + idTugas).set({
+                    idTugas: idTugas,
+                    judul: judul,
+                    mapel: mapel,
+                    urlSoal: base64PDF, 
+                    pembuat: guruAktif.gmail,
+                    waktuDibuat: new Date().toISOString()
+                });
+
+                alert("Tugas PDF berhasil diterbitkan langsung ke database! 🎉");
+                document.getElementById('judul-tugas').value = "";
+                fileInput.value = "";
+            } catch (error) {
+                alert("Terjadi kesalahan: " + error.message);
+            } finally {
+                if (btn) { btn.innerHTML = "Sebarkan Tugas ke Siswa 🚀"; btn.disabled = false; }
+            }
+        };
+    }
+
+    // REALTIME LISTEN: Mengambil data jawaban yang dikirim siswa secara otomatis
+    database.ref('pengumpulan_tugas').on('value', (snapshot) => {
+        const tbody = document.getElementById('tabel-jawaban-body');
+        tbody.innerHTML = "";
+
+        if (!snapshot.exists()) {
+            tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: #9ca3af;">Belum ada siswa yang mengumpulkan tugas.</td></tr>`;
+            return;
+        }
+
+        snapshot.forEach((childSnapshot) => {
+            const data = childSnapshot.val();
+            const waktu = new Date(data.waktuKumpul).toLocaleString('id-ID');
+            
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td><b>${data.namaSiswa}</b></td>
+                <td>${data.emailSiswa || '-'}</td>
+                <td>${data.judulTugas}</td>
+                <td>${waktu}</td>
+                <td>
+                    <button class="btn-unduh" onclick="unduhJawabanSiswa('${data.urlJawaban}', '${data.namaSiswa}_${data.judulTugas}')">📄 Lihat Jawaban</button>
+                </td>
+            `;
+            tbody.appendChild(tr);
+        });
+    });
+
+    // FUNGSI PENYELAMAT: Mengubah Base64 dari siswa menjadi file PDF tanpa diblokir browser
+    function unduhJawabanSiswa(base64Data, namaFile) {
+        try {
+            const parts = base64Data.split(';base64,');
+            if (parts.length < 2) {
+                alert("Gagal: Format data file jawaban rusak atau tidak valid.");
+                return;
+            }
+            
+            const contentType = parts[0].split(':')[1];
+            const raw = window.atob(parts[1]);
+            const rawLength = raw.length;
+            const uInt8Array = new Uint8Array(rawLength);
+
+            for (let i = 0; i < rawLength; ++i) {
+                uInt8Array[i] = raw.charCodeAt(i);
+            }
+
+            const blob = new Blob([uInt8Array], { type: contentType });
+            const blobUrl = URL.createObjectURL(blob);
+
+            const linkRahasia = document.createElement('a');
+            linkRahasia.href = blobUrl;
+            linkRahasia.download = "Jawaban_" + namaFile + ".pdf";
+            document.body.appendChild(linkRahasia);
+            
+            linkRahasia.click();
+            
+            document.body.removeChild(linkRahasia);
+            URL.revokeObjectURL(blobUrl);
+        } catch (error) {
+            alert("Gagal mengunduh file jawaban: " + error.message);
+        }
+    }
+</script>
+</body>
+</html>
